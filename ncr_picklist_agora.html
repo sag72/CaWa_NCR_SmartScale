@@ -1,0 +1,840 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NCR SmartScale Picklist CaWa</title>
+<meta name="claude:search" content="Ferramenta para acrescentar ou retirar lojas nas aplicações CaWa das picklists GAMFT XML e IMG (alvos SmartScale e NCR), BLS_FILES e NCR REPORT. Carregam-se os XML exportados, escolhem-se lojas, insígnia e alvos, revê-se o relatório e descarrega-se um ZIP com os XML prontos a importar. Página de trabalho em três passos, com lista de pedidos e pré-visualização.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: irmã da página NCR Picklist (ANTES), mesma estrutura em 3 passos; acento índigo, alvos SmartScale/NCR no passo 2 */
+:root {
+  --bg: #f3f4f7; --surface: #ffffff; --fg: #181c2a; --muted: #5d6478; --line: #d6d9e3;
+  --accent: #34489a; --accent-fg: #ffffff; --accent-soft: #e5e9f6;
+  --del: #a3402a; --del-soft: #f6e6e1;
+  --ok: #1f7a3d; --warn: #9a5800; --bad: #b3261e; --chip: #e9ebf2;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", Consolas, "Courier New", monospace;
+  --r: 6px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12141c; --surface: #1a1d28; --fg: #e4e7f0; --muted: #9da3b6; --line: #313649;
+  --accent: #98a9ec; --accent-fg: #10142a; --accent-soft: #232a47;
+  --del: #e2836b; --del-soft: #3a231c;
+  --ok: #6cc58a; --warn: #e2a54b; --bad: #f08b80; --chip: #262a3a; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12141c; --surface: #1a1d28; --fg: #e4e7f0; --muted: #9da3b6; --line: #313649;
+  --accent: #98a9ec; --accent-fg: #10142a; --accent-soft: #232a47;
+  --del: #e2836b; --del-soft: #3a231c;
+  --ok: #6cc58a; --warn: #e2a54b; --bad: #f08b80; --chip: #262a3a; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.5; overflow-x: clip; }
+[hidden] { display: none !important; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 28px 48px; display: grid; gap: 20px; }
+header { display: grid; gap: 4px; }
+h1 { font-size: 1.6rem; font-weight: 600; margin: 0; text-wrap: balance; letter-spacing: -0.01em; }
+header p { margin: 0; color: var(--muted); max-width: 76ch; }
+.mono { font-family: var(--font-mono); font-size: 0.86em; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
+@media (min-width: 980px) { .grid2 { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); } }
+section.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 18px; display: grid; gap: 14px; min-width: 0; align-content: start; }
+.step { display: flex; align-items: baseline; gap: 10px; }
+.step b { font-family: var(--font-mono); font-size: 0.8rem; color: var(--accent); letter-spacing: 0.06em; }
+h2 { font-size: 1.05rem; margin: 0; font-weight: 600; }
+.hint { color: var(--muted); font-size: 0.86rem; margin: 0; }
+
+.drop { border: 1.5px dashed var(--line); border-radius: var(--r); padding: 18px; text-align: center; display: grid; gap: 8px; justify-items: center; transition: border-color .15s, background .15s; }
+.drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.files { display: grid; gap: 10px; }
+.ins-group { display: grid; gap: 6px; }
+.ins-group h3 { margin: 0; font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { background: var(--chip); border-radius: 4px; padding: 2px 8px; font-family: var(--font-mono); font-size: 0.76rem; }
+.chip.mod { outline: 1px solid var(--accent); }
+
+form { display: grid; gap: 14px; }
+.row { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+label.f { display: grid; gap: 4px; font-size: 0.86rem; font-weight: 500; }
+input[type=text], select {
+  font: inherit; font-size: 16px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 4px;
+  background: var(--bg); color: var(--fg); width: 100%; min-width: 0; }
+input:focus-visible, select:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+fieldset { border: 1px solid var(--line); border-radius: var(--r); padding: 10px 12px 12px; margin: 0; min-width: 0; }
+legend { font-size: 0.8rem; color: var(--muted); padding: 0 4px; }
+
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg label { display: flex; gap: 7px; align-items: center; padding: 6px 10px; border: 1px solid var(--line); border-radius: 4px; font-size: 0.88rem; cursor: pointer; }
+.seg label:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.seg label.del:has(input:checked) { border-color: var(--del); background: var(--del-soft); }
+
+.apps { display: grid; gap: 6px; }
+.apps label { display: flex; gap: 7px; align-items: flex-start; font-size: 0.86rem; }
+.apps label > span { min-width: 0; overflow-wrap: anywhere; }
+.apps .k { font-family: var(--font-mono); font-size: 0.78rem; font-weight: 500; }
+.apps .file { display: block; font-family: var(--font-mono); font-size: 0.74rem; color: var(--muted); }
+.apps .miss { color: var(--bad); font-size: 0.76rem; }
+label:has(input:disabled) { opacity: .6; }
+
+.jobs { font-family: var(--font-mono); font-size: 0.76rem; color: var(--muted); overflow-wrap: anywhere; margin: 0; }
+.jobs b { color: var(--fg); font-weight: 500; }
+
+button { font: inherit; font-size: 0.92rem; font-weight: 500; border-radius: 4px; padding: 8px 14px; cursor: pointer; border: 1px solid var(--line); background: var(--surface); color: var(--fg); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.actions .spacer { flex: 1; }
+
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 4px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.86rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 600; background: var(--bg); }
+tr:last-child td { border-bottom: 0; }
+td.empty { color: var(--muted); text-align: center; padding: 18px; }
+td .x { border: 0; background: none; color: var(--bad); padding: 0 4px; }
+.pill { display: inline-block; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.05em; padding: 1px 7px; border-radius: 3px; white-space: nowrap; background: var(--accent-soft); color: var(--accent); }
+.pill.del { background: var(--del-soft); color: var(--del); }
+
+.confirm { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--accent); background: var(--accent-soft); border-radius: var(--r); }
+.confirm.del { border-color: var(--del); background: var(--del-soft); }
+.confirm p { margin: 0; white-space: pre-line; }
+.msg { padding: 9px 12px; border-radius: 4px; font-size: 0.88rem; border-left: 3px solid var(--muted); background: var(--bg); white-space: pre-line; }
+.msg.err { border-color: var(--bad); color: var(--bad); }
+.msg.ok { border-color: var(--ok); }
+.msg.warn { border-color: var(--warn); }
+pre.log { margin: 0; padding: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; font-family: var(--font-mono); font-size: 0.78rem; line-height: 1.55; overflow-x: auto; white-space: pre; max-height: 420px; overflow-y: auto; }
+.log .add { color: var(--accent); } .log .rem { color: var(--del); } .log .skip { color: var(--muted); } .log .hd { font-weight: 500; } .log .warn { color: var(--warn); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>NCR SmartScale Picklist CaWa</h1>
+    <p>Acrescenta ou retira lojas nas aplicações das picklists: GAMFT <span class="mono">XML_PICKLIST</span> e <span class="mono">IMG_PICKLIST</span> (com os alvos SmartScale e NCR), SmartScale <span class="mono">BLS_FILES</span> e NCR <span class="mono">REPORT</span>. Devolve um ZIP com os XML prontos a importar. Os ficheiros são processados neste browser e não são enviados para lado nenhum. Os XML originais ficam intactos no seu computador e servem de backup.</p>
+  </header>
+
+  <div class="grid2">
+    <section class="panel" aria-labelledby="s1">
+      <div class="step"><b>PASSO 1</b><h2 id="s1">XML exportados do CaWa</h2></div>
+      <p class="hint">Exporte as aplicações da insígnia (ex.: <span class="mono">MFT_FTPPUBLICO_GAMFT_XML_PICKLIST_SSCALENCR_CBD</span>, <span class="mono">…_IMG_PICKLIST_SSCALENCR_CBD</span>, <span class="mono">MFT_RMSMCH_SMARTSCALE_BLS_FILES_CBD</span>, <span class="mono">MFT_FTPPUBLICO_NCR_PICKLIST_REPORT_CBD</span>) e carregue aqui os <span class="mono">.xml</span>. Pode carregar várias insígnias de uma vez.</p>
+      <div class="drop" id="drop">
+        <span>Arraste os ficheiros XML para aqui</span>
+        <span class="hint">ou</span>
+        <button type="button" id="pick">Escolher ficheiros…</button>
+        <input type="file" id="fileInput" accept=".xml" multiple hidden>
+      </div>
+      <div class="files" id="files"></div>
+      <div id="incMsg" hidden></div>
+      <div class="actions"><button type="button" id="clearFiles" hidden>Remover ficheiros carregados</button></div>
+    </section>
+
+    <section class="panel" aria-labelledby="s2">
+      <div class="step"><b>PASSO 2</b><h2 id="s2">Loja(s), alvos e aplicações</h2></div>
+      <form id="form" novalidate>
+        <fieldset><legend>Ação</legend>
+          <div class="seg">
+            <label><input type="radio" name="acao" id="acao_add" value="add" checked> Acrescentar loja(s) / alvo</label>
+            <label class="del"><input type="radio" name="acao" id="acao_del" value="del"> Retirar loja(s) / alvo</label>
+          </div>
+        </fieldset>
+        <div class="row">
+          <label class="f" for="lojas">N.º loja(s)
+            <input type="text" id="lojas" placeholder="ex.: 7945  ou  7945, 8792 1234" autocomplete="off" inputmode="numeric">
+          </label>
+          <label class="f" for="insignia">Insígnia
+            <select id="insignia"></select>
+          </label>
+        </div>
+        <fieldset><legend>Alvos da loja (XML e IMG)</legend>
+          <div class="seg" id="alvos"></div>
+          <p class="hint" id="alvoHint"></p>
+        </fieldset>
+        <fieldset><legend>Aplicações</legend>
+          <div class="apps" id="apps"></div>
+        </fieldset>
+        <p class="jobs" id="jobsPreview"></p>
+        <div class="actions">
+          <span class="spacer"></span>
+          <button type="submit" class="primary">Adicionar à lista</button>
+        </div>
+        <div id="formMsg" hidden></div>
+      </form>
+    </section>
+  </div>
+
+  <section class="panel" aria-labelledby="s3">
+    <div class="step"><b>PASSO 3</b><h2 id="s3">Rever e gerar</h2></div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Ação</th><th>Loja</th><th>Insígnia</th><th>Alvos</th><th>Aplicações</th><th></th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div class="actions">
+      <button type="button" id="clearList">Limpar lista</button>
+      <span class="spacer"></span>
+      <button type="button" id="preview">Pré-visualizar</button>
+      <button type="button" class="primary" id="generate">Gerar ZIP com os XML</button>
+    </div>
+    <div class="confirm" id="confirmBox" hidden>
+      <p id="confirmText"></p>
+      <div class="actions">
+        <button type="button" class="primary" id="confirmYes">Confirmar e descarregar ZIP</button>
+        <button type="button" id="confirmNo">Cancelar</button>
+      </div>
+    </div>
+    <div id="runMsg" hidden></div>
+    <pre class="log" id="log" hidden></pre>
+  </section>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script>
+// CORE-START  (mesma lógica de ncr_picklist_agora.py -- ao mudar regras, mudar nos DOIS)
+// [chave, prefixo do ficheiro, prefixo do job, tem alvos, descrição]
+const APLICACOES = [
+  ["XML",    "MFT_FTPPUBLICO_GAMFT_XML_PICKLIST_SSCALENCR", "XML_PICKLIST_",      true,  "XML Picklist do FTPPUBLICO para o MFT"],
+  ["IMG",    "MFT_FTPPUBLICO_GAMFT_IMG_PICKLIST_SSCALENCR", "IMG_PICKLIST_",      true,  "Imagens Picklist do FTPPUBLICO para o MFT"],
+  ["BLS",    "MFT_RMSMCH_SMARTSCALE_BLS_FILES",             "BLS_FILES_",         false, "Ficheiros BLS do FTPPUBLICO para a SmartScale"],
+  ["REPORT", "MFT_FTPPUBLICO_NCR_PICKLIST_REPORT",          "DATA_XML_PICKLIST_", false, "Report data do FTP para o NCR"],
+];
+const APLICACAO = Object.fromEntries(APLICACOES.map(a => [a[0], a]));
+const TODAS = APLICACOES.map(a => a[0]);
+// alvos disparados pelo job pai nas aplicações XML e IMG (prefixo do filho = prefixo do pai + alvo)
+const ALVOS = ["SMARTSCALE", "NCR"];
+// aplicação simples que acompanha cada alvo (pré-seleção na interface)
+const APP_DO_ALVO = { SMARTSCALE: "BLS", NCR: "REPORT" };
+const ADD = "add", DEL = "del";
+
+const BLOCO_RE = () => /<(\w+) name="([^"]+)" qualifier="([^"]+)">[\s\S]*?<\/\1>/g;
+const SUCC_RE = () => /<successorname>\s*([^<]+?)\s*<\/successorname>/g;
+const RELCOND_RE = () => /<relcondition>[\s\S]*?<\/relcondition>/g;
+const LISTA_VAZIA_RE = () => /<relconditionlist>\s*<\/relconditionlist>/g;
+const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const p5 = n => String(n).padStart(5, "0");
+const semQual = s => s.replace(/\.[^.]*$/, "");
+const nomeXml = (chave, ins) => `${APLICACAO[chave][1]}_${ins}.xml`;
+const mesmoConjunto = (a, b) => a.length === b.length && a.every(x => b.includes(x));
+
+// Insígnias (sufixos) dos XML carregados. ficheiros: Map nomeEmMinúsculas -> {nome, xml}
+function insigniasCarregadas(ficheiros) {
+  const ins = new Set();
+  const re = new RegExp(`^(${APLICACOES.map(a => esc(a[1])).join("|")})_(\\w+)\\.xml$`, "i");
+  for (const f of ficheiros.values()) { const m = re.exec(f.nome); if (m) ins.add(m[2].toUpperCase()); }
+  return [...ins].sort();
+}
+
+function sucessor(rc) {
+  const s = SUCC_RE().exec(rc);
+  return s ? semQual(s[1]) : null;
+}
+
+const normal = t => !t.includes("<schedules>") && !t.includes("<request>true</request>") && !t.includes("<hold>true</hold>");
+
+class AppXML {
+  constructor(nome, xml, chave) {
+    this.nome = nome; this.xml = xml; this.chave = chave;
+    this.prefixo = APLICACAO[chave][2]; this.comAlvos = APLICACAO[chave][3];
+    const m = xml.match(/<appl\b[^>]*\bname="([^"]+)"/);
+    if (!m) throw new Error(`não encontrei <appl name=...> em ${nome}`);
+    this.appl = m[1];
+    this.link = this.appl + "@Inicial";
+  }
+  blocos() {
+    const out = [];
+    for (const m of this.xml.matchAll(BLOCO_RE())) out.push({ tipo: m[1], nome: m[2], ini: m.index, fim: m.index + m[0].length });
+    return out;
+  }
+  bloco(nome) {
+    const m = new RegExp(`<(\\w+) name="${esc(nome)}" qualifier="[^"]+">[\\s\\S]*?<\\/\\1>`).exec(this.xml);
+    if (!m) throw new Error(`bloco '${nome}' não encontrado em ${this.appl}`);
+    return { texto: m[0], ini: m.index, fim: m.index + m[0].length };
+  }
+  // [papel, loja] de um job desta aplicação: papel = 'pai', um alvo ou null
+  papel(nome) {
+    const m = new RegExp(`^${esc(this.prefixo)}(?:(${ALVOS.join("|")})_)?(\\d{3,5})$`).exec(nome);
+    if (!m) return [null, null];
+    if (m[1] && !this.comAlvos) return [null, null];
+    return [m[1] || "pai", parseInt(m[2], 10)];
+  }
+  // Map loja -> {papel: {nome, ini, fim}} pela ordem do ficheiro
+  lojas() {
+    const out = new Map();
+    for (const b of this.blocos()) {
+      if (b.tipo === "link") continue;
+      const [papel, loja] = this.papel(b.nome);
+      if (!papel) continue;
+      if (!out.has(loja)) out.set(loja, {});
+      out.get(loja)[papel] = { nome: b.nome, ini: b.ini, fim: b.fim };
+    }
+    return out;
+  }
+  ligados(nomeBloco) {
+    return new Set([...this.bloco(nomeBloco).texto.matchAll(SUCC_RE())].map(s => semQual(s[1])));
+  }
+  relcondition(nomeBloco, job) {
+    return new RegExp(`<relcondition>\\s*<successorname>\\s*${esc(job)}\\.[^<]*</successorname>[\\s\\S]*?</relcondition>`).exec(this.bloco(nomeBloco).texto);
+  }
+  acrescentarRelcondition(nomeBloco, rc) {
+    const b = this.bloco(nomeBloco);
+    let t = b.texto;
+    const p = t.indexOf("</relconditionlist>");
+    if (p >= 0) t = t.slice(0, p) + rc + t.slice(p);
+    else {
+      const r = /<relcount>[^<]*<\/relcount>/.exec(t);
+      if (!r) throw new Error(`${this.appl}: não sei onde pôr as dependências em ${nomeBloco}`);
+      const e = r.index + r[0].length;
+      t = t.slice(0, e) + "<relconditionlist>" + rc + "</relconditionlist>" + t.slice(e);
+    }
+    this.xml = this.xml.slice(0, b.ini) + t + this.xml.slice(b.fim);
+  }
+  tirarRelconditions(nomeBloco, jobs) {
+    const b = this.bloco(nomeBloco);
+    const novo = b.texto.replace(RELCOND_RE(), r => jobs.has(sucessor(r)) ? "" : r).replace(LISTA_VAZIA_RE(), "");
+    this.xml = this.xml.slice(0, b.ini) + novo + this.xml.slice(b.fim);
+  }
+  inserirNoFim(blocos) {
+    const fim = this.xml.lastIndexOf("</appl>");
+    this.xml = this.xml.slice(0, fim) + blocos.join("") + this.xml.slice(fim);
+  }
+  apagar(nomes) {
+    for (const n of nomes) { const b = this.bloco(n); this.xml = this.xml.slice(0, b.ini) + this.xml.slice(b.fim); }
+  }
+  // Loja mais recente (última no ficheiro) que serve de molde: nome com 5 dígitos, store:<loja>, sem
+  // schedule próprio, 'request' ou 'hold', pai ligado ao @Inicial e alvos ligados ao pai. Tem de ter
+  // pelo menos papeisMinimos; prefere a que tem exatamente papeisExatos.
+  molde(papeisMinimos, papeisExatos = null) {
+    const ligados = this.ligados(this.link);
+    let cand = [];
+    for (const [loja, jobs] of this.lojas()) {
+      if (!papeisMinimos.every(p => p in jobs)) continue;
+      const raiz = jobs.pai;
+      if (!raiz || !ligados.has(raiz.nome)) continue;
+      let ok = true;
+      for (const [papel, j] of Object.entries(jobs)) {
+        const t = this.xml.slice(j.ini, j.fim);
+        if (!j.nome.endsWith("_" + p5(loja)) || !normal(t) || !t.includes(`"store:${loja}"`)) ok = false;
+        if (papel !== "pai" && this.relcondition(raiz.nome, j.nome) === null) ok = false;
+      }
+      if (ok) cand.push(loja);
+    }
+    if (!cand.length)
+      throw new Error(`${this.appl}: não há nenhuma loja com ${papeisMinimos.filter(p => p !== "pai").join(" + ") || "job"} para servir de molde`);
+    if (papeisExatos !== null) {
+      const lj = this.lojas();
+      const exatas = cand.filter(l => mesmoConjunto(Object.keys(lj.get(l)), papeisExatos));
+      if (exatas.length) cand = exatas;
+    }
+    return cand[cand.length - 1];
+  }
+}
+
+function trocarLoja(texto, antiga, nova) {
+  texto = texto.replace(new RegExp(`_${p5(antiga)}(?=[".])`, "g"), "_" + p5(nova));
+  texto = texto.split(`"store:${antiga}"`).join(`"store:${nova}"`);
+  if (texto.includes("_" + p5(antiga)) || texto.includes(`"store:${antiga}"`))
+    throw new Error(`ficou uma referência à loja molde ${antiga} no job clonado`);
+  return texto;
+}
+
+function validarXml(app) {
+  if (typeof DOMParser === "undefined") return;
+  const doc = new DOMParser().parseFromString(app.xml, "application/xml");
+  if (doc.getElementsByTagName("parsererror").length) throw new Error(`${app.appl} ficou com XML inválido`);
+}
+
+const nomeJob = (app, papel, loja) => app.prefixo + (papel === "pai" ? "" : papel + "_") + p5(loja);
+const cabecalho = (app, alvos) => app.appl + (app.comAlvos ? `  (alvos: ${alvos.join(", ")})` : "");
+
+function adicionarLojas(app, lojas, alvos) {
+  if (app.comAlvos && !alvos.length) throw new Error(`${app.appl}: escolha pelo menos um alvo (SMARTSCALE / NCR)`);
+  const papeis = ["pai", ...(app.comAlvos ? alvos : [])];
+  const linhas = [{ t: "hd", s: cabecalho(app, alvos) }], alteradas = [];
+  for (const loja of lojas) {
+    const existentes = app.lojas().get(loja) || {};
+    if (!Object.keys(existentes).length) {
+      const molde = app.molde(papeis, papeis);
+      const jm = app.lojas().get(molde);
+      const tirar = new Set(Object.entries(jm).filter(([p]) => !papeis.includes(p)).map(([, j]) => j.nome));
+      const blocos = [];
+      for (const papel of papeis) {
+        let t = app.xml.slice(jm[papel].ini, jm[papel].fim);
+        if (papel === "pai" && tirar.size)
+          t = t.replace(RELCOND_RE(), r => tirar.has(sucessor(r)) ? "" : r).replace(LISTA_VAZIA_RE(), "");
+        blocos.push(trocarLoja(t, molde, loja));
+      }
+      app.inserirNoFim(blocos);
+      const rc = app.relcondition(app.link, jm.pai.nome);
+      app.acrescentarRelcondition(app.link, trocarLoja(rc[0], molde, loja));
+      linhas.push({ t: "add", s: `   + loja ${loja}  (molde: loja ${molde})  [${papeis.map(p => nomeJob(app, p, loja)).join(", ")}]` });
+      alteradas.push(loja);
+      continue;
+    }
+    if (!existentes.pai) throw new Error(`${app.appl}: a loja ${loja} tem jobs mas não tem o ${nomeJob(app, "pai", loja)}`);
+    const faltam = papeis.filter(p => !(p in existentes));
+    if (!faltam.length) {
+      linhas.push({ t: "skip", s: `   = loja ${loja} já tem ${papeis.map(p => existentes[p].nome).join(", ")} -- ignorada` });
+      continue;
+    }
+    const pai = existentes.pai.nome, criados = [];
+    for (const alvo of faltam) {
+      // molde = loja mais recente com este alvo; clona o job e a dependência no pai
+      const molde = app.molde(["pai", alvo]);
+      const jm = app.lojas().get(molde);
+      const rc = app.relcondition(jm.pai.nome, jm[alvo].nome);
+      app.inserirNoFim([trocarLoja(app.xml.slice(jm[alvo].ini, jm[alvo].fim), molde, loja)]);
+      app.acrescentarRelcondition(pai, trocarLoja(rc[0], molde, loja));
+      criados.push(`${nomeJob(app, alvo, loja)} (molde: loja ${molde})`);
+    }
+    linhas.push({ t: "add", s: `   + loja ${loja} já existia -- acrescentado ${criados.join(", ")}` });
+    alteradas.push(loja);
+  }
+  if (alteradas.length) {
+    validarXml(app);
+    const nomes = new Map();
+    for (const b of app.blocos()) nomes.set(b.nome, (nomes.get(b.nome) || 0) + 1);
+    const ligados = app.ligados(app.link);
+    for (const loja of alteradas) {
+      const pai = app.lojas().get(loja).pai.nome;
+      if (!ligados.has(pai)) throw new Error(`${app.appl}: ${pai} não ficou ligado a ${app.link}`);
+      for (const papel of papeis) {
+        const n = nomeJob(app, papel, loja);
+        if (nomes.get(n) !== 1) throw new Error(`${app.appl}: job ${n} aparece ${nomes.get(n) || 0} vezes`);
+        if (papel !== "pai" && !app.ligados(pai).has(n)) throw new Error(`${app.appl}: ${n} não ficou ligado a ${pai}`);
+      }
+    }
+  }
+  return { linhas, alteradas };
+}
+
+// Nas aplicações com alvos tira só os alvos pedidos; se a loja ficar sem alvos, sai também o pai.
+function removerLojas(app, lojas, alvos) {
+  const linhas = [{ t: "hd", s: cabecalho(app, alvos) }], alteradas = [], apagados = new Set();
+  for (const loja of lojas) {
+    const jobs = app.lojas().get(loja);
+    if (!jobs) { linhas.push({ t: "skip", s: `   = loja ${loja} não existe -- ignorada` }); continue; }
+    let tirar, ficam = [];
+    if (app.comAlvos) {
+      tirar = ALVOS.filter(p => p in jobs && alvos.includes(p));
+      ficam = ALVOS.filter(p => p in jobs && !alvos.includes(p));
+      if (!tirar.length && ficam.length) { linhas.push({ t: "skip", s: `   = loja ${loja} não tem ${alvos.join(", ")} -- ignorada` }); continue; }
+      if (!ficam.length) tirar = Object.keys(jobs);   // a loja fica sem alvos: sai tudo, pai incluído
+    } else tirar = Object.keys(jobs);
+    const nomes = tirar.map(p => jobs[p].nome);
+    const pai = jobs.pai ? jobs.pai.nome : null;
+    if (pai && !nomes.includes(pai)) app.tirarRelconditions(pai, new Set(nomes));
+    app.apagar(nomes);
+    const paiSai = pai !== null && nomes.includes(pai);
+    if (paiSai || !app.comAlvos) app.tirarRelconditions(app.link, new Set(nomes));
+    nomes.forEach(n => apagados.add(n));
+    alteradas.push(loja);
+    linhas.push({ t: "rem", s: `   - loja ${loja}  [${nomes.join(", ")}]` +
+      (paiSai || !app.comAlvos ? "" : `  (fica: ${ficam.map(p => jobs[p].nome).join(", ")})`) });
+  }
+  if (alteradas.length) {
+    validarXml(app);
+    if (!app.bloco(app.link).texto.includes("<relcondition>"))
+      throw new Error(`${app.appl}: o ${app.link} ficaria sem nenhuma loja -- não permitido (tratar no CaWa)`);
+    const pend = [...new Set([...app.xml.matchAll(SUCC_RE())].map(s => semQual(s[1])))].filter(n => apagados.has(n)).sort();
+    if (pend.length) throw new Error(`${app.appl}: ficaram dependências para jobs apagados: ${pend.join(", ")}`);
+  }
+  return { linhas, alteradas };
+}
+
+// Avisos sobre os XML carregados (não mexe em nada).
+function inconsistencias(ficheiros) {
+  const out = [];
+  for (const ins of insigniasCarregadas(ficheiros)) {
+    const apps = {};
+    for (const k of TODAS) {
+      const f = ficheiros.get(nomeXml(k, ins).toLowerCase());
+      if (f) apps[k] = new AppXML(f.nome, f.xml, k);
+    }
+    for (const [k, app] of Object.entries(apps))
+      for (const [loja, jobs] of app.lojas()) {
+        for (const j of Object.values(jobs))
+          if (!j.nome.endsWith("_" + p5(loja))) out.push(`${ins} ${k}: o job ${j.nome} não tem o n.º da loja com 5 dígitos`);
+        if (app.comAlvos && !jobs.pai) out.push(`${ins} ${k} loja ${loja}: tem ${Object.keys(jobs).join(", ")} mas não tem o job pai`);
+      }
+    const alvos = {};
+    for (const k of ["XML", "IMG"])
+      if (apps[k]) alvos[k] = new Map([...apps[k].lojas()].map(([l, j]) => [l, Object.keys(j).filter(p => p !== "pai")]));
+    const txt = a => a && a.length ? [...a].sort().join("/") : "sem loja";
+    if (alvos.XML && alvos.IMG) {
+      const todas = [...new Set([...alvos.XML.keys(), ...alvos.IMG.keys()])].sort((a, b) => a - b);
+      for (const loja of todas) {
+        const a = alvos.XML.get(loja), b = alvos.IMG.get(loja);
+        if (!(a && b && mesmoConjunto(a, b))) out.push(`${ins} loja ${loja}: alvos diferentes em XML (${txt(a)}) e IMG (${txt(b)})`);
+      }
+    }
+    const sm = new Set();
+    for (const m of Object.values(alvos)) for (const [l, a] of m) if (a.includes("SMARTSCALE")) sm.add(l);
+    if (apps.BLS)
+      for (const loja of apps.BLS.lojas().keys())
+        if (Object.keys(alvos).length && !sm.has(loja)) out.push(`${ins} loja ${loja}: tem BLS_FILES mas não tem o alvo SMARTSCALE`);
+  }
+  return out;
+}
+
+// pedidos: [{acao, loja, insignia, aplicacoes, alvos}]; ficheiros: Map nomeEmMinúsculas -> {nome, xml}
+function processar(pedidos, ficheiros) {
+  const grupos = new Map();
+  for (const p of pedidos) for (const k of p.aplicacoes) {
+    const chave = k + "|" + p.insignia;
+    if (!grupos.has(chave)) grupos.set(chave, { k, ins: p.insignia, ps: [] });
+    grupos.get(chave).ps.push([p.acao, [...p.alvos], p.loja]);
+  }
+  const carregado = n => ficheiros.has(n.toLowerCase());
+  const emFalta = [...new Set([...grupos.values()].filter(g => g.ps.some(([a]) => a === ADD) && !carregado(nomeXml(g.k, g.ins))).map(g => nomeXml(g.k, g.ins)))].sort();
+  if (emFalta.length)
+    throw new Error(`faltam ${emFalta.length} XML (exporte-os do CaWa e carregue-os no passo 1):\n  ` + emFalta.join("\n  "));
+
+  const linhas = [], naoVerif = [], resultados = [];
+  for (const g of grupos.values()) {
+    const n = nomeXml(g.k, g.ins);
+    if (!carregado(n)) { naoVerif.push(`${n} (lojas ${g.ps.map(([, , l]) => l).join(", ")})`); continue; }
+    const f = ficheiros.get(n.toLowerCase());
+    const app = new AppXML(f.nome, f.xml, g.k);
+    // agrupa as lojas seguidas com a mesma ação e os mesmos alvos (mantém a ordem dos pedidos)
+    const seguidos = [];
+    for (const [a, alv, l] of g.ps) {
+      const u = seguidos[seguidos.length - 1];
+      if (u && u[0] === a && u[1].join() === alv.join()) u[2].push(l);
+      else seguidos.push([a, alv, [l]]);
+    }
+    let mudou = false;
+    for (const [acao, alv, bloco] of seguidos) {
+      const r = acao === ADD ? adicionarLojas(app, bloco, alv) : removerLojas(app, bloco, alv);
+      linhas.push(...r.linhas);
+      mudou = mudou || r.alteradas.length > 0;
+    }
+    if (mudou) resultados.push({ nome: app.nome, xml: app.xml });
+  }
+  if (naoVerif.length) { linhas.push({ t: "hd", s: "\nNÃO VERIFICADOS (XML em falta):" }); for (const x of naoVerif) linhas.push({ t: "warn", s: "   ? " + x }); }
+  return { linhas, resultados };
+}
+// CORE-END
+
+/* ---------------------------------------------------------------- UI */
+{
+const $ = id => document.getElementById(id);
+const two = n => String(n).padStart(2, "0");
+const NOMES_ACAO = { add: "ACRESCENTAR", del: "RETIRAR" };
+const ficheiros = new Map();
+const modificados = new Set();
+let pedidos = [];
+let pendente = null;
+
+function msg(el, tipo, texto) {
+  el.hidden = !texto; el.className = "msg " + (tipo || ""); el.textContent = texto || "";
+}
+const acao = () => document.querySelector('input[name="acao"]:checked').value;
+const existe = k => !!$("insignia").value && ficheiros.has(nomeXml(k, $("insignia").value).toLowerCase());
+const alvosMarcados = () => ALVOS.filter(a => $("al_" + a).checked);
+
+function insigniaDoFicheiro(nome) {
+  const m = nome.match(/_([A-Za-z]+)\.xml$/i);
+  return m ? m[1].toUpperCase() : "?";
+}
+const nomeCurto = n => n.replace(/^MFT_(FTPPUBLICO_|RMSMCH_)/i, "").replace(/_SSCALENCR/i, "").replace(/\.xml$/i, "");
+
+function renderFicheiros() {
+  const box = $("files");
+  box.replaceChildren();
+  $("clearFiles").hidden = !ficheiros.size;
+  if (!ficheiros.size) {
+    const p = document.createElement("p"); p.className = "hint";
+    p.textContent = "Ainda não há XML carregados.";
+    box.append(p);
+  } else {
+    const grupos = {};
+    for (const f of ficheiros.values()) (grupos[insigniaDoFicheiro(f.nome)] ||= []).push(f.nome);
+    for (const ins of Object.keys(grupos).sort()) {
+      const g = document.createElement("div"); g.className = "ins-group";
+      const h = document.createElement("h3"); h.textContent = `${ins} · ${grupos[ins].length} XML`;
+      const c = document.createElement("div"); c.className = "chips";
+      for (const n of grupos[ins].sort()) {
+        const s = document.createElement("span");
+        s.className = "chip" + (modificados.has(n.toLowerCase()) ? " mod" : "");
+        s.title = modificados.has(n.toLowerCase()) ? "Já com as alterações do último ZIP gerado" : n;
+        s.textContent = nomeCurto(n);
+        c.append(s);
+      }
+      g.append(h, c); box.append(g);
+    }
+  }
+  let inc = [];
+  try { inc = inconsistencias(ficheiros); } catch (e) { inc = ["não consegui verificar: " + e.message]; }
+  msg($("incMsg"), "warn", inc.length ? "A rever nos XML:\n" + inc.join("\n") : "");
+  renderInsignias();
+}
+
+function renderInsignias() {
+  const sel = $("insignia"), atual = sel.value;
+  const lista = insigniasCarregadas(ficheiros);
+  sel.replaceChildren();
+  if (!lista.length) {
+    const o = document.createElement("option"); o.value = ""; o.textContent = "— carregue os XML no passo 1 —"; sel.append(o);
+  }
+  for (const ins of lista) { const o = document.createElement("option"); o.value = o.textContent = ins; sel.append(o); }
+  sel.value = lista.includes(atual) ? atual : (lista.includes("CBD") ? "CBD" : (lista[0] || ""));
+  if (sel.value !== atual) mudouInsignia(); else atualizarEstado();
+}
+
+async function carregar(lista) {
+  const xs = [...lista].filter(f => /\.xml$/i.test(f.name));
+  for (const f of xs) {
+    ficheiros.set(f.name.toLowerCase(), { nome: f.name, xml: await f.text() });
+    modificados.delete(f.name.toLowerCase());
+  }
+  if (lista.length && !xs.length) msg($("runMsg"), "warn", "Só são aceites ficheiros .xml.");
+  renderFicheiros();
+}
+
+function construir() {
+  for (const a of ALVOS) {
+    const l = document.createElement("label");
+    const cb = document.createElement("input");
+    cb.type = "checkbox"; cb.id = "al_" + a; cb.checked = true;
+    l.append(cb, ` ${a} `);
+    const s = document.createElement("span"); s.className = "mono"; s.textContent = `(…_${a}_<loja> + ${APLICACAO[APP_DO_ALVO[a]][2]}<loja>)`;
+    l.append(s);
+    $("alvos").append(l);
+    cb.addEventListener("change", alvoMudou);
+  }
+  for (const [k, , prefixo, comAlvos, desc] of APLICACOES) {
+    const l = document.createElement("label");
+    const cb = document.createElement("input");
+    cb.type = "checkbox"; cb.id = "ap_" + k; cb.value = k;
+    const t = document.createElement("span");
+    const kk = document.createElement("span"); kk.className = "k"; kk.textContent = k;
+    const miss = document.createElement("span"); miss.className = "miss"; miss.id = "miss_" + k;
+    const file = document.createElement("span"); file.className = "file"; file.id = "file_" + k;
+    t.append(kk, ` – ${desc} → ${prefixo}<loja>${comAlvos ? " → _SMARTSCALE / _NCR" : ""} `, miss, file);
+    l.append(cb, t);
+    $("apps").append(l);
+    cb.addEventListener("change", renderJobs);
+  }
+}
+
+function atualizarEstado() {
+  const ins = $("insignia").value;
+  for (const k of TODAS) {
+    $("miss_" + k).textContent = ins && !existe(k) ? "(XML em falta)" : "";
+    $("file_" + k).textContent = nomeXml(k, ins || "?");
+  }
+  $("alvoHint").textContent = acao() === DEL
+    ? "Ao retirar: só saem os alvos marcados; se a loja ficar sem alvos, sai a loja toda."
+    : "Loja que já existe: só se acrescentam os alvos e os jobs que lhe faltam. BLS_FILES é opcional por loja.";
+  renderJobs();
+}
+
+// pré-seleção: SMARTSCALE leva o BLS_FILES, NCR leva o REPORT (pode-se desmarcar)
+function alvoMudou() {
+  for (const a of ALVOS) $("ap_" + APP_DO_ALVO[a]).checked = $("al_" + a).checked && existe(APP_DO_ALVO[a]);
+  atualizarEstado();
+}
+
+function mudouInsignia() {
+  for (const k of TODAS) $("ap_" + k).checked = existe(k);
+  alvoMudou();
+}
+
+// Nomes dos jobs da 1.ª loja escrita, para conferir.
+function renderJobs() {
+  const p = $("jobsPreview"); p.replaceChildren();
+  const t = $("lojas").value.trim().split(/[\s,;]+/)[0];
+  if (!/^\d{1,5}$/.test(t || "") || +t === 0) return;
+  const l = p5(+t), alv = alvosMarcados(), partes = [];
+  for (const [k, , pref, comAlvos] of APLICACOES) {
+    if (!$("ap_" + k).checked) continue;
+    partes.push(comAlvos ? `${pref}${l} → ${alv.map(a => `${pref}${a}_${l}`).join(", ") || "?"}` : pref + l);
+  }
+  if (!partes.length) return;
+  const b = document.createElement("b");
+  b.textContent = acao() === ADD ? "Jobs a criar: " : "Jobs a apagar: ";
+  p.append(b, partes.join(" · ") + `  (store:${+t})`);
+}
+
+function renderLista() {
+  const tb = $("tbody");
+  tb.replaceChildren();
+  if (!pedidos.length) {
+    const tr = document.createElement("tr"); const td = document.createElement("td");
+    td.colSpan = 6; td.className = "empty";
+    td.textContent = "Lista vazia. Indique a ação, a(s) loja(s), a insígnia e os alvos no passo 2 e clique em “Adicionar à lista”.";
+    tr.append(td); tb.append(tr); return;
+  }
+  pedidos.forEach((p, i) => {
+    const tr = document.createElement("tr");
+    const tdA = document.createElement("td");
+    const pill = document.createElement("span"); pill.className = "pill" + (p.acao === ADD ? "" : " del"); pill.textContent = NOMES_ACAO[p.acao];
+    tdA.append(pill); tr.append(tdA);
+    [p.loja, p.insignia, p.alvos.join(" + "), p.aplicacoes.join(", ")].forEach((v, j) => { const td = document.createElement("td"); td.textContent = v; if (j >= 2) td.className = "mono"; tr.append(td); });
+    const td = document.createElement("td");
+    const b = document.createElement("button"); b.type = "button"; b.className = "x"; b.textContent = "Remover";
+    b.setAttribute("aria-label", `Remover loja ${p.loja} da lista`);
+    b.onclick = () => { pedidos.splice(i, 1); fecharConfirmacao(); renderLista(); };
+    td.append(b); tr.append(td); tb.append(tr);
+  });
+}
+
+function adicionar(ev) {
+  ev.preventDefault();
+  const fm = $("formMsg"), a = acao();
+  try {
+    const toks = $("lojas").value.trim().split(/[\s,;]+/).filter(Boolean);
+    if (!toks.length) throw new Error("Indique pelo menos um n.º de loja.");
+    const lojas = [];
+    for (const t of toks) {
+      if (!/^\d+$/.test(t) || +t <= 0 || +t > 99999) throw new Error(`N.º de loja inválido: “${t}”.`);
+      if (!lojas.includes(+t)) lojas.push(+t);
+    }
+    const ins = $("insignia").value;
+    if (!ins) throw new Error("Carregue primeiro os XML da insígnia no passo 1.");
+    const aplicacoes = TODAS.filter(k => $("ap_" + k).checked);
+    if (!aplicacoes.length) throw new Error("Selecione pelo menos uma aplicação.");
+    const alvos = alvosMarcados();
+    if (aplicacoes.some(k => APLICACAO[k][3]) && !alvos.length) throw new Error("Selecione pelo menos um alvo (SMARTSCALE / NCR).");
+    const repetidas = [];
+    for (const loja of lojas) {
+      if (pedidos.some(p => p.loja === loja && p.insignia === ins && p.acao === a)) { repetidas.push(loja); continue; }
+      pedidos.push({ acao: a, loja, insignia: ins, aplicacoes, alvos });
+    }
+    msg(fm, repetidas.length ? "warn" : "ok", repetidas.length
+      ? `Loja(s) ${repetidas.join(", ")} já estavam na lista.`
+      : `Adicionado(s) ${lojas.length} pedido(s) à lista.`);
+    $("lojas").value = "";
+    $("lojas").focus();
+    renderJobs();
+    fecharConfirmacao();
+    renderLista();
+  } catch (e) { msg(fm, "err", e.message); }
+}
+
+function mostrarLog(linhas, rodape) {
+  const log = $("log");
+  log.replaceChildren();
+  for (const l of linhas) { const s = document.createElement("span"); s.className = l.t; s.textContent = l.s + "\n"; log.append(s); }
+  if (rodape) log.append("\n" + rodape);
+  log.hidden = false;
+}
+
+function relatorioTexto(linhas, resultados) {
+  return [
+    `NCR SmartScale Picklist CaWa — ${new Date().toLocaleString("pt-PT")}`,
+    "",
+    "Pedidos:",
+    ...pedidos.map(p => `  ${NOMES_ACAO[p.acao]} ${p.loja} ${p.insignia} | alvos: ${p.alvos.join(" + ")} | ${p.aplicacoes.join(", ")}`),
+    "",
+    ...linhas.map(l => l.s),
+    "",
+    `XML alterados (${resultados.length}):`,
+    ...resultados.map(r => "  " + r.nome),
+    "",
+  ].join("\r\n");
+}
+
+function correr() {
+  const rm = $("runMsg");
+  if (!pedidos.length) { msg(rm, "warn", "A lista está vazia: adicione pelo menos uma loja no passo 2."); return null; }
+  try {
+    return processar(pedidos, ficheiros);
+  } catch (e) {
+    msg(rm, "err", e.message + "\nNada foi gerado.");
+    $("log").hidden = true;
+    return null;
+  }
+}
+
+function fecharConfirmacao() { pendente = null; $("confirmBox").hidden = true; }
+
+$("preview").onclick = () => {
+  fecharConfirmacao();
+  const r = correr(); if (!r) return;
+  mostrarLog(r.linhas, r.resultados.length ? `PRÉ-VISUALIZAÇÃO: ${r.resultados.length} XML seriam alterados.` : "Nada a alterar.");
+  msg($("runMsg"), r.resultados.length ? "ok" : "warn",
+    r.resultados.length ? "Pré-visualização pronta. Nada foi gerado ainda." : "Nada a alterar: as lojas já estão como pedido nos XML carregados.");
+};
+
+// 1.º clique: pré-visualiza e pede confirmação na própria página
+$("generate").onclick = () => {
+  const r = correr(); if (!r) { fecharConfirmacao(); return; }
+  if (!r.resultados.length) { fecharConfirmacao(); mostrarLog(r.linhas, "Nada a alterar."); msg($("runMsg"), "warn", "Nada a alterar: as lojas já estão como pedido nos XML carregados."); return; }
+  mostrarLog(r.linhas, `A gerar: ${r.resultados.length} XML alterados.`);
+  msg($("runMsg"), "", "");
+  pendente = r;
+  const linhas = [];
+  for (const [a, texto] of [[ADD, "Acrescentar"], [DEL, "RETIRAR"]]) {
+    const ls = pedidos.filter(p => p.acao === a).map(p => `${p.loja} (${p.insignia}, ${p.alvos.join("+")})`);
+    if (ls.length) linhas.push(`${texto} ${ls.join(", ")}`);
+  }
+  const apaga = pedidos.some(p => p.acao === DEL);
+  $("confirmBox").className = "confirm" + (apaga ? " del" : "");
+  $("confirmText").textContent = `${linhas.join("\n")}\nem ${r.resultados.length} XML. Confirma?`;
+  $("confirmBox").hidden = false;
+  $("confirmYes").focus();
+};
+$("confirmNo").onclick = () => { fecharConfirmacao(); msg($("runMsg"), "", "Cancelado. Nada foi gerado."); };
+
+$("confirmYes").onclick = async () => {
+  const r = pendente; if (!r) return;
+  const rm = $("runMsg");
+  // No claude.ai usa a capability "downloads"; noutro alojamento (ex.: GitHub Pages) usa a descarga normal do browser.
+  const dentroClaude = typeof window.claude?.use === "function";
+  const downloads = dentroClaude ? await window.claude.use("downloads") : null;
+  if (dentroClaude && !downloads) { fecharConfirmacao(); msg(rm, "err", "Esta vista não permite descarregar ficheiros. Abra a página no claude.ai com sessão iniciada, ou use a página do Cawa Manager."); return; }
+  const btn = $("confirmYes"); btn.disabled = true;
+  try {
+    const zip = new JSZip();
+    for (const f of r.resultados) zip.file(f.nome, f.xml);
+    zip.file("relatorio_ncr_picklist_agora.txt", relatorioTexto(r.linhas, r.resultados));
+    const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE" });
+    const d = new Date();
+    const stamp = `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}_${two(d.getHours())}${two(d.getMinutes())}`;
+    const filename = `ncr_picklist_agora_${[...new Set(pedidos.map(p => p.loja))].join("-").slice(0, 60)}_${stamp}.zip`;
+    if (downloads) {
+      await downloads.save({ filename, data: blob });
+    } else {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = filename; a.hidden = true;
+      document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    }
+    for (const f of r.resultados) { ficheiros.set(f.nome.toLowerCase(), { nome: f.nome, xml: f.xml }); modificados.add(f.nome.toLowerCase()); }
+    mostrarLog(r.linhas, `ZIP gerado com ${r.resultados.length} XML + relatorio_ncr_picklist_agora.txt.`);
+    msg(rm, "ok", `ZIP descarregado com ${r.resultados.length} XML. Importe-os no CaWa. Os XML carregados nesta página já têm estas alterações.`);
+    pedidos = []; renderLista(); renderFicheiros();
+  } catch (e) {
+    const t = { declined: "Descarga cancelada. Nada foi guardado.", rate_limited: "Já há um pedido de descarga aberto. Tente de novo dentro de momentos." }[e?.code];
+    msg(rm, "err", t || ("Não foi possível gerar o ZIP: " + (e?.message || e)));
+  } finally { btn.disabled = false; fecharConfirmacao(); }
+};
+
+$("clearList").onclick = () => { pedidos = []; fecharConfirmacao(); renderLista(); msg($("runMsg"), "", ""); $("log").hidden = true; };
+$("clearFiles").onclick = () => { ficheiros.clear(); modificados.clear(); fecharConfirmacao(); renderFicheiros(); };
+$("pick").onclick = () => $("fileInput").click();
+$("fileInput").onchange = e => { carregar(e.target.files); e.target.value = ""; };
+const drop = $("drop");
+drop.addEventListener("dragover", e => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("over"); carregar(e.dataTransfer.files); });
+document.addEventListener("dragover", e => e.preventDefault());
+document.addEventListener("drop", e => e.preventDefault());
+
+$("insignia").onchange = mudouInsignia;
+for (const r of document.querySelectorAll('input[name="acao"]')) r.addEventListener("change", () => { fecharConfirmacao(); atualizarEstado(); });
+$("lojas").addEventListener("input", renderJobs);
+$("form").addEventListener("submit", adicionar);
+construir();
+renderFicheiros(); renderLista();
+// para testes locais (pré-visualização / capturas)
+window.__ncrAgora = { carregar };
+}
+</script>
+</body>
+</html>
